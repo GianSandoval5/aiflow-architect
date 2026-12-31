@@ -124,3 +124,18 @@ class LoginRequest(BaseModel):
 @app.post("/api/v1/auth/login")
 def authenticate(request: LoginRequest):
     return {"access_token": login(request.username, request.password), "token_type": "bearer"}
+
+
+from app.telemetry import observe, metrics
+app.middleware("http")(observe)
+app.add_api_route("/metrics", metrics, methods=["GET"], include_in_schema=False)
+
+if os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT"):
+    from opentelemetry.sdk.trace import TracerProvider
+    from opentelemetry.sdk.trace.export import BatchSpanProcessor
+    from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+    from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+    from opentelemetry.sdk.resources import Resource
+    provider = TracerProvider(resource=Resource.create({"service.name": "aiflow-api"}))
+    provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
+    FastAPIInstrumentor.instrument_app(app, tracer_provider=provider, excluded_urls="metrics,health")

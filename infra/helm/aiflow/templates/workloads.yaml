@@ -1,0 +1,57 @@
+{{- range $name, $config := dict "api" .Values.api "web" .Values.web }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $.Release.Name }}-{{ $name }}
+spec:
+  replicas: {{ $config.replicas }}
+  selector:
+    matchLabels:
+      app: {{ $.Release.Name }}-{{ $name }}
+  template:
+    metadata:
+      labels:
+        app: {{ $.Release.Name }}-{{ $name }}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: {{ $name }}
+          image: {{ $config.image | quote }}
+          ports:
+            - containerPort: {{ if eq $name "api" }}8000{{ else }}3000{{ end }}
+          resources:
+            {{- toYaml $config.resources | nindent 12 }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+          {{- if eq $name "api" }}
+          envFrom:
+            - secretRef:
+                name: {{ $.Values.existingSecret }}
+          env:
+            - name: OLLAMA_URL
+              value: {{ $.Values.ollamaUrl | quote }}
+          {{- end }}
+          readinessProbe:
+            httpGet:
+              path: {{ if eq $name "api" }}/health{{ else }}/{{ end }}
+              port: {{ if eq $name "api" }}8000{{ else }}3000{{ end }}
+          livenessProbe:
+            httpGet:
+              path: {{ if eq $name "api" }}/health{{ else }}/{{ end }}
+              port: {{ if eq $name "api" }}8000{{ else }}3000{{ end }}
+            initialDelaySeconds: 20
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ if eq $name "api" }}api{{ else }}{{ $.Release.Name }}-web{{ end }}
+spec:
+  selector:
+    app: {{ $.Release.Name }}-{{ $name }}
+  ports:
+    - port: {{ if eq $name "api" }}8000{{ else }}3000{{ end }}
+      targetPort: {{ if eq $name "api" }}8000{{ else }}3000{{ end }}
+{{- end }}

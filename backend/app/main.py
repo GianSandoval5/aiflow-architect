@@ -1,6 +1,7 @@
 import os
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Depends
+from app.security import identity, admin, login
 from pydantic import BaseModel, Field
 
 app = FastAPI(title="AIFlow Architect", version="0.1.0")
@@ -11,7 +12,7 @@ class ChatRequest(BaseModel):
 def health():
     return {"status": "ok"}
 
-@app.post("/api/v1/chat")
+@app.post("/api/v1/chat", dependencies=[Depends(identity)])
 async def chat(request: ChatRequest):
     try:
         async with httpx.AsyncClient(timeout=120) as client:
@@ -35,7 +36,7 @@ class Document(BaseModel):
 class RagRequest(ChatRequest):
     documents: list[Document] = Field(min_length=1, max_length=20)
 
-@app.post("/api/v1/rag/query")
+@app.post("/api/v1/rag/query", dependencies=[Depends(identity)])
 async def rag_query(request: RagRequest):
     matches = retrieve(request.prompt, [doc.model_dump() for doc in request.documents])
     if not matches:
@@ -61,7 +62,7 @@ from app import vector
 from starlette.concurrency import run_in_threadpool
 import psycopg
 
-@app.post("/api/v1/documents", status_code=201)
+@app.post("/api/v1/documents", status_code=201, dependencies=[Depends(admin)])
 async def ingest(document: Document):
     try:
         embedding = await vector.embed(document.text)
@@ -70,7 +71,7 @@ async def ingest(document: Document):
     except (httpx.HTTPError, psycopg.Error, KeyError, ValueError):
         raise HTTPException(503, "Knowledge store unavailable")
 
-@app.post("/api/v1/knowledge/query")
+@app.post("/api/v1/knowledge/query", dependencies=[Depends(identity)])
 async def knowledge_query(request: ChatRequest):
     try:
         embedding = await vector.embed(request.prompt)
@@ -88,7 +89,7 @@ from uuid import uuid4
 from app.documents import extract, chunks
 from app.agents import graph
 
-@app.post("/api/v1/documents/upload", status_code=201)
+@app.post("/api/v1/documents/upload", status_code=201, dependencies=[Depends(admin)])
 async def upload(file: UploadFile = File(...)):
     data = await file.read(5 * 1024 * 1024 + 1)
     if len(data) > 5 * 1024 * 1024:
@@ -108,10 +109,18 @@ async def upload(file: UploadFile = File(...)):
 class AgentRequest(ChatRequest):
     role: Literal["architecture", "security", "research"]
 
-@app.post("/api/v1/agents/run")
+@app.post("/api/v1/agents/run", dependencies=[Depends(identity)])
 async def run_agent(request: AgentRequest):
     try:
         result = await graph.ainvoke({"prompt": request.prompt, "role": request.role, "answer": ""})
         return {"agent": result["role"], "answer": result["answer"]}
     except (httpx.HTTPError, KeyError, ValueError):
         raise HTTPException(502, "Agent provider unavailable")
+
+class LoginRequest(BaseModel):
+    username: str = Field(max_length=100)
+    password: str = Field(max_length=256)
+
+@app.post("/api/v1/auth/login")
+def authenticate(request: LoginRequest):
+    return {"access_token": login(request.username, request.password), "token_type": "bearer"}

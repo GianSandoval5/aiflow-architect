@@ -10,6 +10,9 @@ services:
     ports:
       - '127.0.0.1:8000:8000'
     environment:
+      JWT_SECRET: ${JWT_SECRET:-}
+      AIFLOW_ADMIN_PASSWORD: ${AIFLOW_ADMIN_PASSWORD:-}
+      AIFLOW_ANALYST_PASSWORD: ${AIFLOW_ANALYST_PASSWORD:-}
       DATABASE_URL: postgresql://aiflow:aiflow@postgres:5432/aiflow
       OLLAMA_URL: http://ollama:11434
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2}

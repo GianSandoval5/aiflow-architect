@@ -1,57 +1,43 @@
 # AIFlow Architect
 
-**Generative AI · Retrieval-Augmented Generation · Specialist Agents · Cloud Architecture**
+[![AIFlow CI](https://github.com/GianSandoval5/aiflow-architect/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/GianSandoval5/aiflow-architect/actions/workflows/ci.yml)
 
-[![AIFlow CI](https://github.com/GianSandoval5/aiflow-architect/actions/workflows/ci.yml/badge.svg)](https://github.com/GianSandoval5/aiflow-architect/actions/workflows/ci.yml)
+**Asistente documental en español con modelos locales.** Sube un PDF o TXT, haz una pregunta y contrasta la respuesta con los fragmentos que recuperó el sistema. También puedes conversar con Llama o elegir un especialista en arquitectura, seguridad o investigación.
 
-A full-stack reference implementation for enterprise AI architecture, designed for local experimentation and cloud deployment planning. Not a production-certified service.
+[Pruebas y resultados](docs/pruebas.md) · [Arquitectura](docs/architecture.md) · [Uso y riesgos](docs/ai-governance.md) · [Vista móvil](docs/img/movil.png) · [Especialistas](docs/img/especialista.png)
 
-## Architecture
+## Demo de conciliación de pagos
 
-```mermaid
-flowchart LR
-  U[User] --> W[Next.js]
-  W --> A[FastAPI / JWT RBAC]
-  A --> R[RAG retrieval]
-  A --> S[Specialist router]
-  A --> O[Ollama]
-  R --> P[(PostgreSQL pgvector)]
-  R --> O
-  S --> O
-  M[Prometheus] --> A
-  G[Grafana] --> M
-```
+**¿A qué hora se concilian los pagos de Nébula?** El [manual ficticio](docs/examples/operaciones.txt) indica las **18:30, hora de Lima**. La captura muestra la consulta con Ollama, la respuesta y el fragmento que permite comprobar el horario.
 
-## Technology and capabilities
+![Consulta documental de Nébula con la respuesta y la fuente recuperada](docs/img/consulta.png)
 
-| Layer | Implementation |
-|---|---|
-| Web | Next.js, React, TypeScript |
-| API | Python, FastAPI, OpenAPI |
-| AI | Ollama, Llama 3.2, nomic-embed-text |
-| Retrieval | Lexical cosine ranking and pgvector candidate retrieval |
-| Documents | PDF/TXT extraction, overlapping chunks |
-| Agents | Architecture, security and research specialists via native Python routing |
-| Security | JWT, admin/analyst RBAC |
-| Observability | Prometheus, Grafana, optional OTLP traces |
-| Infrastructure | Docker Compose, Helm, Terraform Azure AKS/ACR baseline |
-| Quality | Pytest, HTTP integration smoke tests, dependency audits, Trivy |
+## Resultados verificados
 
-## Quick start
+| Comprobación | Resultado | Evidencia |
+| --- | --- | --- |
+| Backend con pytest | De 10 a **44 pruebas aprobadas**. Cobertura de sentencias del 55 % al **94,43 %** | [Antes](https://github.com/GianSandoval5/aiflow-architect/actions/runs/52917552998/job/163829624047) · [Después](https://github.com/GianSandoval5/aiflow-architect/actions/runs/52932740563/job/163879291507) |
+| Recuperación con Ollama y pgvector | Fuente esperada en 6 de 6 consultas. Dos consultas ajenas al material quedaron sin fuentes | [14 documentos y 8 preguntas](docs/pruebas.md#evaluación-con-ollama) |
+| Fallos durante la carga | Cero filas parciales al fallar el segundo lote. Se guardaron 17 fragmentos al reintentar | [Prueba de transacción](tests/atomic.py) |
+| Interfaz en Chromium | Acceso, carga, consulta, fuentes, cierre de sesión y permisos en dos tamaños de pantalla | [Capturas y flujo](docs/pruebas.md#recorrido-en-el-navegador) |
 
-Prerequisites: Git, Docker Engine or Docker Desktop with Compose v2, and sufficient memory and disk space for local models.
+GitHub Actions usa un simulador determinista para comprobar la integración. La evaluación de respuestas se hizo por separado con modelos locales y ejemplos sintéticos. El conjunto es pequeño y se utilizó para ajustar las instrucciones del modelo.
 
-Open a new terminal in your preferred projects directory:
+## Puesta en marcha
+
+Necesitas Git, Python 3 y Docker con Compose v2. Reserva espacio para las imágenes y los modelos. Las descargas de los dos modelos sumaron aproximadamente 2,3 GB en esta prueba.
+
+**Terminal nueva, desde tu carpeta de proyectos**
 
 ```sh
 git clone https://github.com/GianSandoval5/aiflow-architect.git
 cd aiflow-architect
-cp .env.example .env
+python3 scripts/setup.py
 ```
 
-Edit .env and set JWT_SECRET to a random secret of at least 32 characters, plus distinct strong admin and analyst passwords. Set GRAFANA_PASSWORD as well. Never commit secrets.
+El script genera credenciales aleatorias y conserva cualquier `.env` existente. Si actualizas una instalación anterior, revisa [la plantilla](.env.example). Configura `GRAFANA_PASSWORD`, un `JWT_SECRET` de al menos 32 caracteres y contraseñas distintas para las dos cuentas. Mantén el archivo en privado.
 
-In the same terminal, from the repository root:
+**Misma terminal, en la raíz del repositorio**
 
 ```sh
 docker compose up -d --build
@@ -59,63 +45,61 @@ docker compose exec ollama ollama pull llama3.2
 docker compose exec ollama ollama pull nomic-embed-text
 ```
 
-| Service | Local URL |
-|---|---|
-| Workspace | http://localhost:3000 |
-| Swagger | http://localhost:8000/docs |
-| Health | http://localhost:8000/health |
-| Metrics | http://localhost:8000/metrics |
-| Grafana | http://localhost:3001 |
-| Prometheus | http://localhost:9090 |
+1. Abre [AIFlow](http://localhost:3000) e ingresa como `admin` con el valor de `AIFLOW_ADMIN_PASSWORD` de tu `.env`.
+2. En **Documentos**, carga [operaciones.txt](docs/examples/operaciones.txt). Espera la confirmación de que se indexó un fragmento.
+3. Pregunta «¿A qué hora se concilian los pagos de Nébula? Responde en formato de 24 horas». Compara la hora con el extracto.
+4. Cierra la sesión e ingresa como `analyst` con `AIFLOW_ANALYST_PASSWORD`. Puedes consultar la biblioteca. Solo `admin` puede cargar documentos.
+5. Con ese único archivo, pregunta «¿Cuál es la capital de Francia?» en **Documentos**. El resultado esperado es «No encontré evidencia relevante en los documentos».
 
-Sign in as admin to upload a PDF or TXT, then use Knowledge mode to ask questions. Analyst accounts can query but cannot ingest documents.
+Para detener los servicios usa `docker compose down`. Para volver a iniciar las imágenes ya construidas, ejecuta `docker compose up -d --no-build` desde la raíz. La opción `down -v` elimina los volúmenes de la base y de los modelos.
 
-From the same terminal at the repository root, restart without rebuilding:
+## Cómo funciona
 
-```sh
-docker compose up -d --no-build
+```mermaid
+flowchart TD
+  UI["Next.js · React · TypeScript"] --> API["FastAPI · JWT y roles"]
+  API --> D["Carga de PDF o TXT"]
+  API --> Q["Consulta documental"]
+  D --> E["Embeddings con nomic-embed-text"]
+  E --> DB[("PostgreSQL · pgvector")]
+  Q --> DB
+  DB --> R["Hasta 12 candidatos y selección léxica"]
+  R -->|Hasta 3 fragmentos| L["Ollama · Llama 3.2"]
+  R -->|Sin coincidencias| N["Respuesta sin fuentes"]
+  API --> C["Chat y especialistas"]
+  C --> L
 ```
 
-Stop with `docker compose down`. Adding `-v` deletes persisted database and model volumes.
+El flujo de recuperación aumentada (RAG) combina similitud vectorial con coincidencia de palabras. Los fragmentos muestran un identificador, un extracto y una puntuación léxica. La puntuación mide coincidencia de términos, no la probabilidad de que la respuesta sea correcta. Los especialistas usan instrucciones diferentes y no ejecutan acciones externas.
 
-## API reference
+## Servicios y API
 
-| Method | Path | Access |
-|---|---|---|
-| GET | /health | Public |
-| GET | /metrics | Local monitoring |
-| POST | /api/v1/auth/login | Public |
-| POST | /api/v1/chat | Authenticated |
-| POST | /api/v1/rag/query | Authenticated |
-| POST | /api/v1/knowledge/query | Authenticated |
-| POST | /api/v1/documents | Admin |
-| POST | /api/v1/documents/upload | Admin |
-| POST | /api/v1/agents/run | Authenticated |
+| Servicio local | Para qué sirve |
+| --- | --- |
+| [Aplicación](http://localhost:3000) | Chat, documentos y especialistas |
+| [Swagger](http://localhost:8000/docs) | Esquemas y solicitudes interactivas |
+| [Estado de la API](http://localhost:8000/health) | Confirma que el proceso responde. Comprueba los modelos con la demo |
+| [Métricas](http://localhost:8000/metrics) y [Prometheus](http://localhost:9090) | Tráfico y tiempos por ruta HTTP |
+| [Grafana](http://localhost:3001/d/aiflow-api) | Tráfico, latencia p95 y errores 5xx. Usuario `admin` y clave `GRAFANA_PASSWORD` |
 
-## Architectural decisions
+Las rutas siguientes usan `POST` bajo `/api/v1`. Después del inicio de sesión, envía el token en `Authorization: Bearer <token>`.
 
-- ADR-001: local Ollama avoids mandatory external model credentials; model quality and hardware capacity vary.
-- ADR-002: pgvector keeps embeddings and text together; lexical reranking currently filters vector candidates.
-- ADR-003: native specialist routing replaces LangGraph temporarily due to dependency audit findings; collaborative orchestration remains future work.
-- ADR-004: JWT and environment-based roles are a local baseline, not enterprise identity.
-- ADR-005: CI blocks high and critical container findings; cloud provisioning and image publishing are not automatic.
+| Ruta | Acceso | Función |
+| --- | --- | --- |
+| `/auth/login` | Público | Entrega un JWT con una hora de vigencia |
+| `/documents` y `/documents/upload` | Admin | Indexar texto con ID o cargar un archivo de hasta 5 MiB |
+| `/knowledge/query` | Ambos roles | Consultar la biblioteca persistente |
+| `/rag/query` | Ambos roles | Consultar textos incluidos en la solicitud |
+| `/chat` y `/agents/run` | Ambos roles | Conversar o seleccionar una especialidad |
 
-## Testing and operations
+## Operación y alcance
 
-CI runs backend tests and coverage, frontend build, dependency audits, infrastructure validation, image scanning and HTTP smoke tests. Smoke tests use a deterministic model stub, not a real LLM quality benchmark.
+[GitHub Actions](.github/workflows/ci.yml) comprueba el backend, compila la web, audita dependencias, escanea las dos imágenes con Trivy y valida la infraestructura. La [publicación en GHCR](.github/workflows/publish.yml) se inicia manualmente.
 
-See [Actions](https://github.com/GianSandoval5/aiflow-architect/actions) for actual run status.
+La demo comparte una biblioteca entre usuarios. Utiliza material ficticio y mantén los servicios en local. Quedan pendientes el aislamiento por organización, el OCR para documentos escaneados y una evaluación con datos independientes. Las plantillas de [Terraform para Azure](infra/terraform/README.md) y [Helm para Kubernetes](infra/helm/README.md) se validaron sin desplegar recursos.
 
-- [AI governance and evaluation](docs/ai-governance.md)
-- [Azure Terraform](infra/terraform/README.md)
-- [Kubernetes Helm](infra/helm/README.md)
+## Autor
 
-## Limitations and roadmap
+**Gian Sandoval** · Software Architect
 
-Real-model evaluation, browser E2E tests, tenant isolation, enterprise identity, atomic ingestion, OCR, audit trails, token/cost metrics, collaborative agents and production cloud data services remain pending. Azure infrastructure has not been deployed or cost-validated. Do not expose the local stack to the public internet.
-
-## Author
-
-**Gian Sandoval** — Software Architecture & Engineering
-
-[GitHub](https://github.com/GianSandoval5)
+[GitHub](https://github.com/GianSandoval5) · [LinkedIn](https://www.linkedin.com/in/giansandoval/) · [Web](https://giansandoval.com)

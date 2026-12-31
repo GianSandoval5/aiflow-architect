@@ -26,9 +26,6 @@ jobs:
           push: false
           load: true
           tags: ${{ steps.image.outputs.name }}:${{ github.sha }}
-      - uses: aquasecurity/trivy-action@0.30.0
-        with:
-          image-ref: ${{ steps.image.outputs.name }}:${{ github.sha }}
-          severity: HIGH,CRITICAL
-          exit-code: '1'
+      - name: Scan image with Trivy
+        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.63.0 image --severity HIGH,CRITICAL --exit-code 1 "${{ steps.image.outputs.name }}:${{ github.sha }}"
       - run: docker push "${{ steps.image.outputs.name }}:${{ github.sha }}"

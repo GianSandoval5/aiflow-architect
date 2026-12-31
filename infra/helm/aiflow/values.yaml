@@ -1,0 +1,18 @@
+api:
+  image: aiflow-api:dev
+  replicas: 1
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: '1', memory: 1Gi}
+web:
+  image: aiflow-web:dev
+  replicas: 1
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {cpu: '1', memory: 512Mi}
+existingSecret: aiflow-runtime
+ollamaUrl: http://ollama:11434
+autoscaling:
+  enabled: false
+  maxReplicas: 4
+  targetCPU: 70

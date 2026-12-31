@@ -30,3 +30,16 @@ def retrieve(query, documents, limit=3):
         if score > 0:
             ranked.append({**doc, "score": score})
     return sorted(ranked, key=lambda item: item["score"], reverse=True)[:limit]
+
+
+def filter_references(answer: str, count: int) -> str:
+    """Remove numeric references outside the supplied evidence, never invent one."""
+    valid = {str(n) for n in range(1, count + 1)}
+    return (
+        re.sub(
+            r"[ \t]*\[(\d+)\]",
+            lambda m: m.group(0) if m.group(1) in valid else "",
+            answer,
+        ).strip()
+        or "No encontré evidencia relevante en los documentos."
+    )

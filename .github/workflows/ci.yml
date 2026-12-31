@@ -74,7 +74,7 @@ jobs:
       - name: Scan image with Trivy
         run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.63.0 image --severity HIGH,CRITICAL --exit-code 1 "aiflow-${{ matrix.component }}:ci"
   integration:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: [backend, frontend, infrastructure]
     timeout-minutes: 15
     steps:

@@ -322,3 +322,31 @@ def test_one_page_pdf_ingestion(client):
     ):
         assert upload(client, buf.getvalue(), "horario.pdf").status_code == 201
         assert "Horario de pagos 18:30" in save.call_args.args[0][0][1]
+
+
+def test_unknown_source_number_removed(client):
+    with patch("app.provider.complete", return_value="Dato [1] [2].") as complete:
+        result = client.post(
+            V1 + "rag/query",
+            headers=headers(client, "analyst"),
+            json={"prompt": "hora", "documents": [{"id": "a", "text": "hora de Lima"}]},
+        )
+        assert result.json()["answer"] == "Dato [1]."
+        assert complete.call_args.kwargs["grounded"] is True
+
+
+def test_optional_tracing_keeps_chat_provider():
+    import os
+    import subprocess
+    import sys
+
+    subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "from app import main; assert callable(main.provider.complete); assert main.trace_provider",
+        ],
+        env={**os.environ, "OTEL_EXPORTER_OTLP_ENDPOINT": "http://127.0.0.1:4318"},
+        check=True,
+        timeout=25,
+    )

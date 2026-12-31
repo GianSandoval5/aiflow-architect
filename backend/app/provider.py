@@ -16,13 +16,14 @@ async def post(route: str, payload: dict) -> dict:
     return body
 
 
-async def complete(messages: list[dict]) -> str:
+async def complete(messages: list[dict], *, grounded: bool = False) -> str:
     body = await post(
         "/api/chat",
         {
             "model": os.getenv("OLLAMA_MODEL", "llama3.2"),
             "messages": messages,
             "stream": False,
+            **({"options": {"temperature": 0}} if grounded else {}),
         },
     )
     message = body.get("message")

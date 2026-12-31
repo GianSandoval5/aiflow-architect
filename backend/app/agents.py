@@ -1,5 +1,4 @@
 from typing import TypedDict
-from langgraph.graph import StateGraph, START, END
 import os
 import httpx
 
@@ -24,9 +23,10 @@ async def specialist(state: State):
         response.raise_for_status()
         return {"answer": response.json()["message"]["content"]}
 
-builder = StateGraph(State)
-for role in ROLES:
-    builder.add_node(role, specialist)
-    builder.add_edge(role, END)
-builder.add_conditional_edges(START, lambda state: state["role"], {role: role for role in ROLES})
-graph = builder.compile()
+class LocalAgentRouter:
+    async def ainvoke(self, state: State):
+        if state["role"] not in ROLES:
+            raise ValueError("Unknown agent")
+        return {**state, **await specialist(state)}
+
+graph = LocalAgentRouter()

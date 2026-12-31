@@ -55,3 +55,28 @@ async def rag_query(request: RagRequest):
             return {"answer": response.json()["message"]["content"], "sources": [{"id": doc["id"], "score": doc["score"]} for doc in matches]}
     except (httpx.HTTPError, KeyError, ValueError):
         raise HTTPException(502, "Model provider unavailable")
+
+
+from app import vector
+from starlette.concurrency import run_in_threadpool
+import psycopg
+
+@app.post("/api/v1/documents", status_code=201)
+async def ingest(document: Document):
+    try:
+        embedding = await vector.embed(document.text)
+        await run_in_threadpool(vector.save, document.id, document.text, embedding)
+        return {"id": document.id}
+    except (httpx.HTTPError, psycopg.Error, KeyError, ValueError):
+        raise HTTPException(503, "Knowledge store unavailable")
+
+@app.post("/api/v1/knowledge/query")
+async def knowledge_query(request: ChatRequest):
+    try:
+        embedding = await vector.embed(request.prompt)
+        matches = await run_in_threadpool(vector.search, embedding)
+        if not matches:
+            return {"answer": "No evidence found.", "sources": []}
+        return await rag_query(RagRequest(prompt=request.prompt, documents=[Document(id=d["id"], text=d["text"]) for d in matches]))
+    except (httpx.HTTPError, psycopg.Error, KeyError, ValueError):
+        raise HTTPException(503, "Knowledge store unavailable")

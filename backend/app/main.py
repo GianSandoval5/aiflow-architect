@@ -80,3 +80,38 @@ async def knowledge_query(request: ChatRequest):
         return await rag_query(RagRequest(prompt=request.prompt, documents=[Document(id=d["id"], text=d["text"]) for d in matches]))
     except (httpx.HTTPError, psycopg.Error, KeyError, ValueError):
         raise HTTPException(503, "Knowledge store unavailable")
+
+
+from fastapi import UploadFile, File
+from typing import Literal
+from uuid import uuid4
+from app.documents import extract, chunks
+from app.agents import graph
+
+@app.post("/api/v1/documents/upload", status_code=201)
+async def upload(file: UploadFile = File(...)):
+    data = await file.read(5 * 1024 * 1024 + 1)
+    if len(data) > 5 * 1024 * 1024:
+        raise HTTPException(413, "File too large")
+    try:
+        text = await run_in_threadpool(extract, file.filename or "", data)
+        parts = chunks(text)
+        if not parts or len(parts) > 100:
+            raise ValueError("Invalid document length")
+    except Exception:
+        raise HTTPException(422, "Unable to extract supported document")
+    document_id = str(uuid4())
+    for i, part in enumerate(parts):
+        await ingest(Document(id=f"{document_id}:{i}", text=part))
+    return {"id": document_id, "chunks": len(parts)}
+
+class AgentRequest(ChatRequest):
+    role: Literal["architecture", "security", "research"]
+
+@app.post("/api/v1/agents/run")
+async def run_agent(request: AgentRequest):
+    try:
+        result = await graph.ainvoke({"prompt": request.prompt, "role": request.role, "answer": ""})
+        return {"agent": result["role"], "answer": result["answer"]}
+    except (httpx.HTTPError, KeyError, ValueError):
+        raise HTTPException(502, "Agent provider unavailable")

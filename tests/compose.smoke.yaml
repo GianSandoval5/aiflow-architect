@@ -5,17 +5,12 @@ services:
       AIFLOW_ADMIN_PASSWORD: ci-admin
       AIFLOW_ANALYST_PASSWORD: ci-analyst
       OLLAMA_URL: http://model-stub:11434
+      AIFLOW_SIMULATION: "1"
     depends_on: !override
       postgres:
         condition: service_healthy
       model-stub:
         condition: service_started
-  postgres:
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U aiflow -d aiflow"]
-      interval: 2s
-      timeout: 3s
-      retries: 30
   model-stub:
     image: python:3.12-alpine
     command: ["python", "/stub.py"]

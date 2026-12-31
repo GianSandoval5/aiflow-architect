@@ -2,3 +2,16 @@ __pycache__/
 .pytest_cache/
 .venv/
 .env
+
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+.coverage*
+coverage.xml
+htmlcov/
+.ruff_cache/
+*.log
+test-results/
+.DS_Store
+junit.xml

@@ -1,0 +1,5 @@
+Manual de operaciones de Nébula · Ejemplo ficticio
+
+Los pagos se concilian todos los días a las 18:30, hora de Lima.
+Si el importe del banco difiere del registrado en la billetera, la operación pasa a revisión manual.
+El equipo de Tesorería revisa las diferencias y registra la decisión en el historial.

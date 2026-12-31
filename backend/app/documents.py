@@ -1,5 +1,7 @@
 from io import BytesIO
+
 from pypdf import PdfReader
+
 
 def extract(filename, data):
     if filename.lower().endswith(".pdf"):
@@ -11,8 +13,16 @@ def extract(filename, data):
         return data.decode("utf-8")
     raise ValueError("Unsupported format")
 
+
 def chunks(text, size=1800, overlap=200):
     if not 0 <= overlap < size:
         raise ValueError("Invalid chunk settings")
     text = text.strip()
-    return [text[i:i+size] for i in range(0, len(text), size-overlap) if text[i:i+size].strip()]
+    parts = []
+    for i in range(0, len(text), size - overlap):
+        piece = text[i : i + size]
+        if piece.strip():
+            parts.append(piece)
+        if i + size >= len(text):
+            break
+    return parts

@@ -2,6 +2,7 @@ name: AIFlow CI
 on:
   push:
     branches: [main]
+    paths-ignore: ['**.md', 'docs/img/**']
   pull_request:
   workflow_dispatch:
 concurrency:
@@ -16,42 +17,50 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: pip install -r requirements.txt pytest-cov pip-audit
-      - run: python -m pytest --cov=app --cov-report=term-missing --cov-report=xml
+      - run: python -m pytest --cov=app --cov-report=term-missing --cov-report=xml --cov-fail-under=90 --junitxml=junit.xml
       - run: pip-audit
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: backend-coverage
-          path: backend/coverage.xml
+          path: |
+            backend/coverage.xml
+            backend/junit.xml
+          if-no-files-found: error
   frontend:
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: '22'
-      - run: npm install
+      - run: npm ci
       - run: npm run build
       - run: npm audit --audit-level=high
   infrastructure:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: hashicorp/setup-terraform@v3
+      - run: terraform -chdir=infra/terraform fmt -check -recursive
       - run: terraform -chdir=infra/terraform init -backend=false
       - run: terraform -chdir=infra/terraform validate
       - uses: azure/setup-helm@v4
       - run: helm lint infra/helm/aiflow
       - run: helm template aiflow infra/helm/aiflow
-      - run: docker compose config --quiet
+      - run: helm template aiflow infra/helm/aiflow --set autoscaling.enabled=true > /tmp/aiflow.yaml
+      - run: |
+          python3 scripts/setup.py
+          docker compose config --quiet
+          docker compose -f compose.yaml -f tests/compose.smoke.yaml config --quiet
   containers:
     runs-on: ubuntu-latest
     needs: [backend, frontend, infrastructure]
@@ -60,20 +69,40 @@ jobs:
       matrix:
         component: [backend, frontend]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: docker build --pull -t aiflow-${{ matrix.component }}:ci ./${{ matrix.component }}
       - name: Scan image with Trivy
         run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.63.0 image --severity HIGH,CRITICAL --exit-code 1 "aiflow-${{ matrix.component }}:ci"
   integration:
     runs-on: ubuntu-latest
-    needs: [containers]
+    needs: [backend, frontend, infrastructure]
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
       - name: Start integration stack
-        run: docker compose -f compose.yaml -f tests/compose.smoke.yaml up -d --build api web
+        run: |
+          python3 scripts/setup.py
+          docker compose -f compose.yaml -f tests/compose.smoke.yaml up -d --build api web grafana prometheus
       - name: Run HTTP smoke tests
         run: python3 tests/smoke.py
+      - name: Exercise the UI with Chromium
+        run: |
+          pip install playwright==1.56.0
+          python -m playwright install --with-deps --only-shell chromium
+          python tests/browser.py
+      - name: Verify failed batches and PostgreSQL rollback
+        run: docker compose -f compose.yaml -f tests/compose.smoke.yaml exec -T api python - < tests/atomic.py
+      - name: Check Prometheus samples and Grafana provisioning
+        run: python3 tests/monitoring.py
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: browser-model-stub
+          path: test-results/*.png
+          if-no-files-found: error
       - name: Collect logs
         if: failure()
         run: docker compose -f compose.yaml -f tests/compose.smoke.yaml logs --no-color
